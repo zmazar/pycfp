@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}pycfp{% endblock %}</title>
+  <script src="/static/htmx.min.js"></script>
+  <script src="/static/Sortable.min.js"></script>
+  <style>
+    :root { --bg:#f6f7f9; --card:#fff; --ink:#1d232b; --muted:#6b7480; --line:#e3e6ea;
+            --accent:#1f5fbf; --win:#1e7d3c; --loss:#b3261e; --push:#8a6d00; --pin:#7a4cc2; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+           background:var(--bg); color:var(--ink); }
+    header { background:var(--ink); color:#fff; padding:10px 24px; display:flex; gap:24px;
+             align-items:center; }
+    header a { color:#cfd6df; text-decoration:none; } header a:hover { color:#fff; }
+    header .brand { font-weight:700; color:#fff; }
+    main { max-width:1440px; margin:20px auto; padding:0 16px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px;
+            margin-bottom:16px; }
+    h1 { font-size:20px; margin:0 0 4px; } .muted { color:var(--muted); }
+    table { width:100%; border-collapse:collapse; }
+    th, td { padding:7px 8px; border-bottom:1px solid var(--line); text-align:left;
+             vertical-align:middle; white-space:nowrap; }
+    th { font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
+    td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+    tr.locked { background:#f3f5f8; } tr.locked .handle { visibility:hidden; }
+    .handle { cursor:grab; color:var(--muted); user-select:none; }
+    .conf { font-weight:700; font-size:15px; }
+    .pick { font-weight:600; } .other { color:var(--muted); font-size:12px; }
+    .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px;
+           border:1px solid var(--line); color:var(--muted); margin-left:4px; }
+    .tag.override { border-color:var(--pin); color:var(--pin); }
+    .tag.cfp { border-color:var(--accent); color:var(--accent); }
+    .win { color:var(--win); font-weight:600; } .loss { color:var(--loss); font-weight:600; }
+    .push { color:var(--push); font-weight:600; }
+    button, .btn { font:inherit; padding:5px 10px; border-radius:6px; border:1px solid var(--line);
+                   background:#fff; cursor:pointer; color:var(--ink); text-decoration:none; }
+    button:hover { border-color:var(--accent); }
+    button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    button.small { padding:2px 7px; font-size:12px; }
+    .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .toolbar .order { margin-left:auto; }
+    .stats { display:flex; gap:28px; flex-wrap:wrap; margin-top:10px; }
+    .stat b { display:block; font-size:20px; } .stat span { color:var(--muted); font-size:12px; }
+    .banner { padding:8px 12px; border-radius:6px; margin-bottom:10px; }
+    .banner.error { background:#fdecea; color:var(--loss); }
+    .banner.ok { background:#e8f5ec; color:var(--win); }
+    input[type=text], input[type=number] { font:inherit; padding:4px 8px; border:1px solid var(--line);
+                                           border-radius:6px; }
+    input.note { width:100%; font-size:12px; margin-top:4px; }
+    .table-wrap { overflow-x:auto; }
+    td.game { white-space:normal; min-width:200px; }
+    td.pickcell { white-space:normal; min-width:150px; }
+    td.actions { white-space:normal; width:230px; min-width:200px; }
+    td.actions .btns { display:flex; flex-wrap:wrap; gap:4px; }
+    footer { text-align:center; color:var(--muted); font-size:12px; margin:24px 0; }
+    .factor { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px;
+              background:#fff4e5; color:#8a4b00; margin:2px 4px 0 0; }
+    tr.factor-form td { background:#fbfaf6; }
+    .fgrid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+    .fgrid label { display:block; margin:3px 0; }
+    .sortable-ghost { opacity:.4; background:#e9f0fb; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">pycfp</span>
+    {% if ps %}<a href="/board/{{ ps.id }}">Picks</a><a href="/results/{{ ps.id }}">Results</a>{% endif %}
+    <a href="/sets">Pick sets</a>
+    <a href="/factors">Factors</a>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer>SportsDataverse calls this month: {{ calls_used }} / {{ calls_limit }}</footer>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ ps.name }} · picks{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ ps.name }}</h1>
+  <div class="muted">{{ ps.sport|upper }} {{ ps.season }} · confidence against the spread ·
+    drag rows to set confidence (in confidence order), flip to take the other side</div>
+</div>
+<div id="board">{% include "_board.html" %}</div>
+<script>
+  function initSortable() {
+    const el = document.getElementById("rows");
+    if (!el || el.dataset.sortable || el.dataset.order !== "confidence") return;
+    el.dataset.sortable = "1";
+    Sortable.create(el, {
+      handle: ".handle", filter: ".locked", preventOnFilter: false, animation: 120,
+      onEnd: (evt) => {
+        if (evt.oldIndex === evt.newIndex) return;
+        htmx.ajax("POST", el.dataset.moveUrl, {
+          target: "#board", swap: "innerHTML",
+          values: { game_id: evt.item.dataset.gameId, index: evt.newIndex },
+        });
+      },
+    });
+  }
+  document.addEventListener("DOMContentLoaded", initSortable);
+  document.body.addEventListener("htmx:afterSwap", initSortable);
+</script>
+{% endblock %}

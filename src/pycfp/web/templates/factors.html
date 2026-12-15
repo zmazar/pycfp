@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Factors{% endblock %}
+{% block content %}
+{% if message %}<div class="banner ok">{{ message }}</div>{% endif %}
+<div class="card">
+  <h1>Game factors</h1>
+  <p class="muted">Each factor you enter on a game shifts that team's predicted margin by these
+    points (negative = hurts the team). Defaults are starting guesses; the factor study estimates
+    them from finished games you've flagged.</p>
+  <table>
+    <thead><tr><th>Factor</th><th class="num">Points</th><th>Set by</th>
+      <th class="num">Estimate</th><th class="num">95% interval</th><th class="num">Flagged games</th><th></th></tr></thead>
+    <tbody>
+    {% for w in rows %}{% set f = defs[w.factor_key] %}
+      <tr>
+        <td>{{ f.label }}<br><span class="other">{{ f.group }}{{ ' · per player/coach' if f.kind == 'count' }}</span></td>
+        <td class="num">
+          <form method="post" action="/factors/{{ w.factor_key }}" class="toolbar" style="justify-content:flex-end">
+            <input type="number" step="0.5" name="points" value="{{ w.points }}" style="width:72px">
+            <button class="small" type="submit">Save</button>
+          </form>
+        </td>
+        <td class="other">{{ w.source }}</td>
+        <td class="num">{{ '%+.1f'|format(w.est_points) if w.est_points is not none else '–' }}</td>
+        <td class="num">{% if w.est_points is not none and w.est_se is not none %}{{ '%+.1f'|format(w.est_points - 1.96 * w.est_se) }} to {{ '%+.1f'|format(w.est_points + 1.96 * w.est_se) }}{% else %}–{% endif %}</td>
+        <td class="num">{{ w.est_n if w.est_n is not none else '–' }}</td>
+        <td>{% if w.est_points is not none %}
+          <form method="post" action="/factors/{{ w.factor_key }}/use-estimate">
+            <button class="small" type="submit">Use estimate</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="card toolbar">
+  <form method="post" action="/factors-study"><button class="primary" type="submit">Re-run factor study</button></form>
+  <span class="other">Uses finished bowls with factors entered. No API calls.
+    {% if report_exists %}Full report: reports/factor_study.md{% endif %}</span>
+</div>
+{% endblock %}

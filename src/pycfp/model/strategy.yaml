@@ -1,0 +1,24 @@
+name: lasso_all_mkt
+sport: cfb
+pool_type: ats_confidence
+description: Lasso over all stats + spread
+kind: lasso
+trained_on:
+- 2023
+- 2024
+- 2025
+sigma: 14.8843
+coefficients:
+  d_mkt.spread_edge: 0.22326558430057367
+  d_off.first_downs_created: 0.3421677021415524
+  d_off.punt_plays: -0.4351445108266691
+  d_bpi.matchupquality: 0.3376492139275702
+  d_off.passing_first_downs_created_rate: 1.1110981783497003
+  d_off.sack_yards: 0.017141840048988766
+  d_off.box.totalPenaltiesYards_a: -0.005066949426639785
+  d_def.penalties: -1.6620805826132345
+study:
+  conf_pts_loso: 0.5716
+  record_loso: 75-59
+  p_vs_coinflips: 0.0723
+frozen_at: '2026-12-14T04:45:34+00:00'

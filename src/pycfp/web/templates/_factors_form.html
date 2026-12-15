@@ -1,0 +1,30 @@
+<tr class="factor-form"><td colspan="9">
+  <form hx-post="/board/{{ set_id }}/factors/{{ game.game_id }}" hx-target="#board">
+    <b>{{ game.event or 'Game' }}: factors</b>
+    <span class="other">points shown are per factor, from that team's side</span>
+    <div class="fgrid">
+      {% for team_id, team_name in game.teams %}{% set v = values.get(team_id, {}) %}
+      <div>
+        <b>{{ team_name }}</b>
+        {% for f in defs %}
+          <label>
+          {% if f.kind == 'bool' %}
+            <input type="checkbox" name="{{ team_id }}__{{ f.key }}" {{ 'checked' if v.get(f.key) }}>
+          {% else %}
+            <input type="number" min="0" max="{{ f.max_count }}" style="width:56px"
+                   name="{{ team_id }}__{{ f.key }}" value="{{ (v.get(f.key) or 0)|int }}">
+          {% endif %}
+          {{ f.label }} <span class="other">({{ '%+.1f'|format(weights[f.key]) }}{{ ' each' if f.kind == 'count' }})</span>
+          </label>
+        {% endfor %}
+        <input class="note" style="width:100%" type="text" name="{{ team_id }}__note"
+               value="{{ notes.get(team_id) or '' }}" placeholder="who / source (optional)">
+      </div>
+      {% endfor %}
+    </div>
+    <div class="toolbar" style="margin-top:8px">
+      <button class="primary small" type="submit">Save factors</button>
+      <button class="small" type="button" onclick="this.closest('tr').remove()">Cancel</button>
+    </div>
+  </form>
+</td></tr>

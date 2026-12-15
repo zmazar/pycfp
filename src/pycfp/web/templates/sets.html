@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Pick sets{% endblock %}
+{% block content %}
+{% if error %}<div class="banner error">{{ error }}</div>{% endif %}
+<div class="card">
+  <h1>New pick set</h1>
+  <form method="post" action="/sets" class="toolbar">
+    <input type="text" name="name" placeholder="e.g. Family bowl pool" required>
+    <input type="number" name="season" value="{{ default_season }}" style="width:90px">
+    <button class="primary" type="submit">Create &amp; generate picks</button>
+  </form>
+  <p class="other">Uses the frozen strategy (confidence against the spread).</p>
+</div>
+<div class="card">
+  <table>
+    <thead><tr><th>Name</th><th>Season</th><th>Record</th><th class="num">Points</th><th></th></tr></thead>
+    <tbody>
+    {% for s in sets %}{% set sm = summaries[s.id] %}
+      <tr class="{{ 'locked' if s.archived }}">
+        <td><a href="/board/{{ s.id }}">{{ s.name }}</a>{% if s.archived %} <span class="tag">archived</span>{% endif %}</td>
+        <td>{{ s.season }}</td>
+        <td>{{ sm.record }}{% if sm.pending %} <span class="other">({{ sm.pending }} pending)</span>{% endif %}</td>
+        <td class="num">{{ sm.points }} / {{ sm.max_points }}</td>
+        <td>
+          <a class="btn" href="/results/{{ s.id }}">Results</a>
+          <form method="post" action="/sets/{{ s.id }}/archive" style="display:inline">
+            <input type="hidden" name="archived" value="{{ 'false' if s.archived else 'true' }}">
+            <button class="small" type="submit">{{ 'Unarchive' if s.archived else 'Archive' }}</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="5" class="muted">No pick sets yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

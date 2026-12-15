@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ ps.name }} · results{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ ps.name }}: results</h1>
+  <div class="stats">
+    <div class="stat"><b>{{ summary.record }}</b><span>ATS record</span></div>
+    <div class="stat"><b>{{ summary.points }}</b><span>points earned</span></div>
+    <div class="stat"><b>{% if summary.pct_of_graded is not none %}{{ '%.1f'|format(summary.pct_of_graded * 100) }}%{% else %}–{% endif %}</b>
+      <span>of points on decided games</span></div>
+    <div class="stat"><b>{{ summary.points + summary.still_possible }}</b><span>best possible finish</span></div>
+    <div class="stat"><b>{{ summary.max_points }}</b><span>perfect score</span></div>
+  </div>
+</div>
+<div class="card">
+  <table>
+    <thead><tr><th>Kickoff</th><th>Game</th><th>Pick (line)</th><th class="num">Conf</th>
+      <th>Final</th><th>Result</th><th class="num">Points</th><th class="num">Running</th></tr></thead>
+    <tbody>
+    {% set ns = namespace(total=0) %}
+    {% for r in rows %}
+      {% set ns.total = ns.total + (r.points or 0) %}
+      <tr>
+        <td class="other">{{ r.start_date|when }}</td>
+        <td>{{ r.away }} @ {{ r.home }}<br><span class="other">{{ r.event or '' }}</span></td>
+        <td><span class="pick">{{ r.pick_team }}</span> {{ r.pick_line|line }}</td>
+        <td class="num">{{ r.confidence }}</td>
+        <td>{% if r.home_score is not none %}{{ r.away_score }}-{{ r.home_score }}{% endif %}</td>
+        <td>{% if r.result %}<span class="{{ r.result }}">{{ r.result }}</span>{% else %}<span class="muted">pending</span>{% endif %}</td>
+        <td class="num">{{ r.points if r.result else '' }}</td>
+        <td class="num">{{ ns.total if r.result else '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="other">Results are graded on the line locked with each pick, and saved with the
+    pick and its strategy version for future analysis.</p>
+</div>
+{% endblock %}

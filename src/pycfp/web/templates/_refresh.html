@@ -1,0 +1,7 @@
+{% if planned %}
+  This uses {{ planned|length }} API call(s) ({{ calls_used }}/{{ calls_limit }} used).
+  <button class="small primary" hx-post="/board/{{ ps.id }}/refresh" hx-target="#board">Refresh</button>
+{% else %}
+  Data is fresh: refresh uses 0 calls.
+  <button class="small primary" hx-post="/board/{{ ps.id }}/refresh" hx-target="#board">Refresh</button>
+{% endif %}
