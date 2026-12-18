@@ -1,0 +1,6 @@
+# Force LF for all text files on commit and checkout
+* text=auto eol=lf
+
+# Explicitly keep CRLF for Windows-specific scripts if needed
+*.bat text eol=crlf
+*.cmd text eol=crlf

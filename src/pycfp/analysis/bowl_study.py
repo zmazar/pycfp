@@ -14,7 +14,12 @@ import numpy as np
 import polars as pl
 import yaml
 from scipy.stats import binomtest, norm
-from sklearn.linear_model import LassoCV, LinearRegression, LogisticRegressionCV
+from sklearn.linear_model import (
+    LassoCV,
+    LinearRegression,
+    LogisticRegressionCV,
+    QuantileRegressor,
+)
 from sklearn.model_selection import GroupKFold
 
 from pycfp.analysis.features import (
@@ -23,6 +28,7 @@ from pycfp.analysis.features import (
     load_games,
     pre_bowl_snapshot_labels,
 )
+from pycfp.analysis.margin_dist import cover_probs, key_weights, regular_season_margins
 
 
 class LeakageError(RuntimeError):
@@ -38,6 +44,9 @@ CORE_FEATURES = [
 ADJ_FEATURES = ["d_fpi.fpi", "d_adj.net.EPA_per_play", "d_ctx.p4", "d_ctx.home_field"]
 MIN_N_SHARE = 0.75  # single-stat ranking: stat must separate the teams in >=75% of games
 BOOTSTRAP = 2000
+MEDIAN_ALPHAS = np.logspace(-3, 0.5, 12)  # L1 strengths tried for the median models
+# Models also ranked with key-number-aware cover chances in the ATS pool table
+KEYNUM_MODELS = ("lasso_all_mkt", "median_all_mkt", "median_lasso_mkt")
 
 
 # ---------- helpers ----------
@@ -140,7 +149,7 @@ class Model:
     name: str
     description: str
     features: list[str]
-    kind: str  # ols / lasso / logit / market
+    kind: str  # ols / lasso / logit / market / median / median_post
     uses_market: bool = False
     post_hoc: bool = False
     coefs: dict[str, float] = field(default_factory=dict)
@@ -164,6 +173,18 @@ class Model:
             scale[scale == 0] = 1
             m = LassoCV(fit_intercept=False, cv=cv, n_alphas=50, max_iter=20000).fit(xa / scale, ya)
             coef = m.coef_ / scale
+        elif self.kind == "median":
+            coef = _median_l1(xa, ya, cv)
+        elif self.kind == "median_post":
+            # lasso picks the stats, then an unpenalized median (least absolute error) fit
+            scale = xa.std(axis=0)
+            scale[scale == 0] = 1
+            sel = LassoCV(fit_intercept=False, cv=cv, n_alphas=50, max_iter=20000).fit(
+                xa / scale, ya).coef_ != 0
+            coef = np.zeros(xa.shape[1])
+            if sel.any():
+                coef[sel] = QuantileRegressor(quantile=0.5, alpha=0.0, fit_intercept=False,
+                                              solver="highs").fit(xa[:, sel], ya).coef_
         elif self.kind == "logit":
             scale = xa.std(axis=0)
             scale[scale == 0] = 1
@@ -200,6 +221,21 @@ class Model:
         return m, norm.cdf(m / self.sigma)
 
 
+def _median_l1(xa: np.ndarray, ya: np.ndarray, cv) -> np.ndarray:
+    """L1-penalized median regression; penalty chosen by grouped CV on absolute error."""
+    scale = xa.std(axis=0)
+    scale[scale == 0] = 1
+    xs = xa / scale
+
+    def fit(alpha, x, y):
+        return QuantileRegressor(quantile=0.5, alpha=alpha, fit_intercept=False,
+                                 solver="highs").fit(x, y)
+
+    cv_err = [np.mean([np.abs(ya[te] - fit(a, xs[tr], ya[tr]).predict(xs[te])).mean()
+                       for tr, te in cv]) for a in MEDIAN_ALPHAS]
+    return fit(MEDIAN_ALPHAS[int(np.argmin(cv_err))], xs, ya).coef_ / scale
+
+
 def model_specs(feats: list[str]) -> list[Model]:
     mkt = "d_mkt.spread_edge"
     return [
@@ -213,6 +249,10 @@ def model_specs(feats: list[str]) -> list[Model]:
         Model("lasso_all", f"Lasso over all {len(feats)} stats (no market)", feats, "lasso"),
         Model("lasso_all_mkt", "Lasso over all stats + spread", [mkt, *feats], "lasso", True),
         Model("logit_all", "L1 logistic (win/loss) over all stats", feats, "logit"),
+        Model("median_all_mkt", "Median regression (L1) over all stats + spread", [mkt, *feats],
+              "median", True),
+        Model("median_lasso_mkt", "Lasso picks the stats, then median regression on them",
+              [mkt, *feats], "median_post", True),
         Model("adj", "FPI + opponent-adjusted net EPA + P4 flag + home field (post-hoc)",
               ADJ_FEATURES, "ols", post_hoc=True),
         Model("market_adj", "Spread + the 'adj' stats (post-hoc)", [mkt, *ADJ_FEATURES], "ols",
@@ -235,6 +275,7 @@ def evaluate(df: pl.DataFrame, feats: list[str], target: int):
                 pl.lit(spec.name).alias("model"),
                 pl.Series("pred_margin", margin_hat),
                 pl.Series("p_home", p_home),
+                pl.lit(m.sigma).alias("sigma"),
             ))
     preds = pl.concat(preds).with_columns(
         (pl.col("pred_margin") + pl.col("spread")).alias("ats_edge"),
@@ -338,9 +379,28 @@ def _null_conf_pvalue(n_by_season: list[int], observed_share: float, sims: int =
     return float(((total / maxpts) >= observed_share - 1e-12).mean())
 
 
-def ats_confidence_table(preds: pl.DataFrame, df: pl.DataFrame, target: int) -> pl.DataFrame:
+def keynum_edges(preds: pl.DataFrame, models: tuple[str, ...],
+                 weights: np.ndarray) -> dict[str, pl.DataFrame]:
+    """For each model, a signed score whose sign is the side with the better key-number-aware
+    chance to cover and whose size is that chance (so ranking by |score| = ranking by it)."""
+    out = {}
+    for name in models:
+        g = preds.filter((pl.col("model") == name) & pl.col("spread").is_not_null())
+        if not g.height:
+            continue
+        ph, pa = cover_probs(g["pred_margin"].to_numpy(), g["sigma"].to_numpy(),
+                             g["spread"].to_numpy(), weights)
+        win = np.maximum(ph, pa) / np.maximum(ph + pa, 1e-12)  # chance of winning, if not a push
+        out[f"{name}+keys"] = g.select("game_id").with_columns(
+            pl.Series("ats_edge", np.where(ph >= pa, win, -win)))
+    return out
+
+
+def ats_confidence_table(preds: pl.DataFrame, df: pl.DataFrame, target: int,
+                         extra: dict[str, pl.DataFrame] | None = None) -> pl.DataFrame:
     """Confidence pool against the spread: pick the cover side of every game, most points on the
-    biggest edge. Pushes score 0 (the game still takes up a confidence slot)."""
+    biggest edge. Pushes score 0 (the game still takes up a confidence slot).
+    extra: more strategies as game_id -> signed score (sign = side, size = ranking)."""
     games = df.select("game_id", "season", "spread", "cover_margin").filter(
         pl.col("spread").is_not_null())
     edges = {
@@ -350,6 +410,7 @@ def ats_confidence_table(preds: pl.DataFrame, df: pl.DataFrame, target: int) -> 
     # Simple rules (no stats): always the underdog / always the favorite, sure-est on big spreads
     edges["rule_underdog"] = games.select("game_id", pl.col("spread").alias("ats_edge"))
     edges["rule_favorite"] = games.select("game_id", (-pl.col("spread")).alias("ats_edge"))
+    edges |= extra or {}
 
     rows = []
     for name, e in edges.items():
@@ -427,7 +488,8 @@ def run_study(sport: str, seasons: list[int], target: int, out_dir: Path) -> Pat
     preds, scores = evaluate(df, feats, target)
     cal = calibration(preds, ["market", "market_fpi", "lasso_all_mkt", "adj"])
     boot = bootstrap_vs_market(preds)
-    ats_conf = ats_confidence_table(preds, df, target)
+    weights = key_weights(regular_season_margins(load_games(sport, seasons)))
+    ats_conf = ats_confidence_table(preds, df, target, keynum_edges(preds, KEYNUM_MODELS, weights))
     ceiling_target = noise_ceiling(len(feats), n_target)
     ceiling_pooled = noise_ceiling(len(feats), df.height)
 
@@ -471,8 +533,10 @@ def run_study(sport: str, seasons: list[int], target: int, out_dir: Path) -> Pat
             "conf_pts_loso": round(float(ats_top["ats_conf_pts_loso"]), 4),
             "record_loso": ats_top["ats_record_loso"],
             "p_vs_coinflips": round(float(ats_top["p_vs_coinflips"]), 4),
-            "coefficients": ({k: round(v, 6) for k, v in finals[ats_top["strategy"]].coefs.items()}
-                             if ats_top["strategy"] in finals else "rule"),
+            "key_numbers": ats_top["strategy"].endswith("+keys"),
+            "coefficients": ({k: round(v, 6) for k, v in
+                              finals[ats_top["strategy"].removesuffix("+keys")].coefs.items()}
+                             if ats_top["strategy"].removesuffix("+keys") in finals else "rule"),
         },
         "status": "candidate: review before freezing into model/strategy.yaml",
     }
@@ -539,6 +603,16 @@ A coin flipper averages 50% of max points.
 {_fmt(ats_conf, pct=(f"ats_conf_pts_{tgt}", "ats_conf_pts_loso"), dec={"p_vs_coinflips": 3})}
 
 `p_vs_coinflips` = chance that random picks score at least this well (lower = more convincing).
+
+`+keys` = the same model's predicted margin, but the side and the ranking come from the chance
+to cover with **key numbers** counted (margins of 3, 7, 10, 14... are more common than a bell
+curve says; pushes excluded). Without `+keys`, ranking is by the size of the edge, which is
+the same as ranking by a plain bell-curve cover chance. `median_*` models predict the median
+margin (least absolute error) instead of the mean, so blowouts pull them less.
+
+Key-number weights (how often a final margin of k happens vs. nearby margins; regular-season
+games with a line, {", ".join(map(str, seasons))}; bowls excluded):
+{", ".join(f"{k}: {weights[k]:.2f}" for k in (1, 2, 3, 4, 6, 7, 8, 10, 14, 17, 21))}
 
 ## 3b. Headline stats ("pick the team that's better in X")
 
