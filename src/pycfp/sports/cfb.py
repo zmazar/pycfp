@@ -35,6 +35,25 @@ def norm_teams(df: pl.DataFrame, season: int) -> pl.DataFrame:
     ).unique("source_id", keep="last")
 
 
+_CFP_PREFIX = r"(?i)^(College Football Playoff|CFP)\b"
+_CFP_ROUNDS = [  # checked in order; the prefix keeps FCS/D-II/D-III "Semifinal" games out
+    (r"(?i)\bfirst round\b", "first_round"),
+    (r"(?i)\bquarterfinal", "quarterfinal"),
+    (r"(?i)\bsemifinal", "semifinal"),
+    (r"(?i)\bnational championship\b", "championship"),
+]
+
+
+def _playoff_round_from_notes() -> pl.Expr:
+    """The source leaves the playoff_* columns empty until a CFP game's teams are known, but
+    `notes` already names it ("College Football Playoff Quarterfinal at the Rose Bowl")."""
+    notes = pl.col("notes").fill_null("")
+    expr = pl.lit(None, pl.String)
+    for pattern, rnd in reversed(_CFP_ROUNDS):
+        expr = pl.when(notes.str.contains(pattern)).then(pl.lit(rnd)).otherwise(expr)
+    return pl.when(notes.str.contains(_CFP_PREFIX)).then(expr).otherwise(None)
+
+
 def norm_games(df: pl.DataFrame, season: int) -> pl.DataFrame:
     is_post = pl.col("season_type") == "postseason"
     return df.select(
@@ -57,7 +76,7 @@ def norm_games(df: pl.DataFrame, season: int) -> pl.DataFrame:
         pl.when(pl.col("completed").fill_null(False)).then(True).otherwise(False).alias("completed"),
         # CFP games carry playoff_bowl_name; other bowls only have the name in `notes`.
         pl.coalesce("playoff_bowl_name", "notes").alias("event_name"),
-        pl.col("playoff_round"),
+        pl.coalesce("playoff_round", _playoff_round_from_notes()).alias("playoff_round"),
         (is_post & pl.col("fbs_game").fill_null(False)).alias("is_postseason_event"),
     ).unique("source_id", keep="last")
 

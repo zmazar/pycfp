@@ -117,7 +117,9 @@ def games(
         when = g.start_date.strftime("%m-%d") if g.start_date else "  -  "
         line = f"{g.spread:+.1f}" if g.spread is not None else "  n/a"
         score = f"{g.away_score}-{g.home_score}" if g.home_score is not None else ""
-        typer.echo(f"{when}  {g.away:<24} @ {g.home:<24} {line:>6}  {score:<7} {g.event or ''}")
+        cfp = "[CFP] " if g.playoff_round else ""
+        typer.echo(f"{when}  {g.away:<24} @ {g.home:<24} {line:>6}  {score:<7} "
+                   f"{cfp}{g.event or ''}")
     typer.echo(f"{len(rows)} games; spread is home-relative (negative = home favored).")
 
 
@@ -245,7 +247,8 @@ def picks_show(set_id: int) -> None:
         flags = ("L" if r.locked else " ") + ("O" if r.overridden_side or r.pinned else " ")
         res = f"{r.result} {r.points}" if r.result else ""
         typer.echo(f"{r.confidence:>3} {flags} {r.pick_team:<28} {_fmt_line(r.pick_line):>6}  "
-                   f"edge {abs(r.ats_edge or 0):4.1f}  {r.event or ''}  {res}")
+                   f"edge {abs(r.ats_edge or 0):4.1f}  {'[CFP] ' if r.playoff_round else ''}"
+                   f"{r.event or ''}  {res}")
 
 
 @picks_app.command("flip")
