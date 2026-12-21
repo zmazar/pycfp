@@ -129,3 +129,23 @@ def test_current_only_dataset_skipped_for_past_seasons():
     with budget.dry_run() as planned:
         sync(a, [2025, 2026])
     assert [p.function for p in planned].count("load_live") == 1
+
+
+def test_norm_games_infers_cfp_round_from_notes():
+    notes = [
+        "College Football Playoff Quarterfinal at the Rose Bowl Presented by Prudential",
+        "College Football Playoff First Round Game",
+        "College Football Playoff Semifinal at the Vrbo Fiesta Bowl",
+        "CFP National Championship Pres. by AT&T",
+        "FCS Championship - Semifinals",
+        "Capital One Orange Bowl",
+        None,
+    ]
+    n = len(notes)
+    raw = raw_schedule(2026)[[1] * n].with_columns(
+        pl.Series("game_id", range(n)), pl.Series("notes", notes),
+        pl.Series("playoff_round", ["quarterfinal"] + [None] * (n - 1), pl.String),
+    )
+    got = dict(norm_games(raw, 2026).select("source_id", "playoff_round").iter_rows())
+    assert [got[str(i)] for i in range(n)] == [
+        "quarterfinal", "first_round", "semifinal", "championship", None, None, None]

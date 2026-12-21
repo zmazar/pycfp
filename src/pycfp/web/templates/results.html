@@ -22,7 +22,8 @@
       {% set ns.total = ns.total + (r.points or 0) %}
       <tr>
         <td class="other">{{ r.start_date|when }}</td>
-        <td>{{ r.away }} @ {{ r.home }}<br><span class="other">{{ r.event or '' }}</span></td>
+        <td>{{ r.away }} @ {{ r.home }}<br><span class="other">{{ r.event or '' }}</span>
+          {% if r.playoff_round %}<span class="tag cfp">CFP</span>{% endif %}</td>
         <td><span class="pick">{{ r.pick_team }}</span> {{ r.pick_line|line }}</td>
         <td class="num">{{ r.confidence }}</td>
         <td>{% if r.home_score is not none %}{{ r.away_score }}-{{ r.home_score }}{% endif %}</td>
