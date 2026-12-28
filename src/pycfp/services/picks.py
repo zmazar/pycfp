@@ -82,7 +82,9 @@ def generate(set_id: int) -> int:
     now = datetime.now(timezone.utc)
 
     with session_scope() as s:
-        game_rows = {g.id: g for g in s.scalars(select(Game).where(Game.id.in_(pool)))}
+        picked = set(s.scalars(select(Pick.game_id).where(Pick.pick_set_id == set_id)))
+        game_rows = {g.id: g for g in s.scalars(
+            select(Game).where(Game.id.in_(set(pool) | picked)))}
     factor_map, _ = fx.factors_for_games(pool)
     weights = fx.get_weights()
 
@@ -98,6 +100,9 @@ def generate(set_id: int) -> int:
                 p.locked_at, p.spread_at_pick = now, p.spread_at_pick or p.spread
             if p.locked_at is not None:
                 frozen[gid] = p
+        # A frozen pick stays in the set even if its game left the pool (e.g. the source
+        # dropped the line at kickoff): dropping it would delete a pick that is already in.
+        pool += [gid for gid in frozen if gid not in pool]
 
         decided: dict[int, dict] = {}
         slots = []

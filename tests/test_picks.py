@@ -111,3 +111,36 @@ def test_locked_pick_does_not_change_and_grades_on_locked_line(pick_set):
     # home won by 6 at the locked +7: home covers by 13, so the away pick loses
     sm = results.summary(sid)
     assert (sm.wins, sm.losses, sm.pending, sm.points) == (0, 1, 1, 0)
+
+
+def test_started_pick_survives_its_line_disappearing(pick_set):
+    """ESPN drops a game's odds at kickoff; regenerating must keep the pick, not delete it."""
+    from datetime import datetime
+
+    from pycfp.db.models import BettingLine
+
+    sid, ids = pick_set
+    before = {r.game_id: (r.confidence, r.pick_team) for r in picks.board(sid)}
+    with session_scope() as s:
+        s.get(Game, ids[0]).start_date = datetime(2000, 1, 1)  # kicked off
+        s.execute(BettingLine.__table__.delete().where(BettingLine.game_id == ids[0]))
+    assert picks.generate(sid) == 2
+    after = {r.game_id: (r.confidence, r.pick_team) for r in picks.board(sid)}
+    assert after == before
+
+
+def test_lines_missing_from_a_refresh_are_kept():
+    from pycfp.db.models import BettingLine
+    from pycfp.ingest.sync import write_lines
+
+    sync(FakeAdapter(), [2025])
+    with session_scope() as s:
+        gids = dict(s.execute(select(Game.source_id, Game.id)).all())
+        line = lambda src, spread: {"game_source_id": src, "provider": "espn", "spread": spread,
+                                    "over_under": None, "home_ml": None, "away_ml": None}
+        a, b = str(1 + 2025 * 10), str(2 + 2025 * 10)
+        write_lines(s, "cfb", "x", 2025, pl.DataFrame([line(a, -3.0), line(b, 4.0)]))
+        write_lines(s, "cfb", "x", 2025, pl.DataFrame([line(b, 5.5)]))  # a has kicked off
+        got = dict(s.execute(select(BettingLine.game_id, BettingLine.spread)
+                             .where(BettingLine.provider == "espn")).all())
+    assert got == {gids[a]: -3.0, gids[b]: 5.5}

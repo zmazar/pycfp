@@ -235,14 +235,10 @@ def write_games(s: Session, sport, dataset, season, df: pl.DataFrame) -> int:
 
 
 def write_lines(s: Session, sport, dataset, season, df: pl.DataFrame) -> int:
+    """Replace each (game, provider) line that the new data has. Lines missing from it are
+    kept: ESPN drops a game's odds once it kicks off, and that last line is the one the
+    game is graded against."""
     game_ids = _game_ids(s, sport, season)
-    providers = df["provider"].unique().to_list()
-    season_games = select(Game.id).where(Game.sport == sport, Game.season == season)
-    s.execute(
-        delete(BettingLine).where(
-            BettingLine.game_id.in_(season_games), BettingLine.provider.in_(providers)
-        )
-    )
     now = datetime.now(timezone.utc)
     rows = [
         {k: v for k, v in r.items() if k != "game_source_id"}
@@ -250,6 +246,12 @@ def write_lines(s: Session, sport, dataset, season, df: pl.DataFrame) -> int:
         for r in _rows(df)
         if r["game_source_id"] in game_ids
     ]
+    by_provider: dict[str, set[int]] = {}
+    for r in rows:
+        by_provider.setdefault(r["provider"], set()).add(r["game_id"])
+    for provider, ids in by_provider.items():
+        s.execute(delete(BettingLine).where(
+            BettingLine.provider == provider, BettingLine.game_id.in_(ids)))
     _bulk_insert(s, BettingLine, rows)
     return len(rows)
 

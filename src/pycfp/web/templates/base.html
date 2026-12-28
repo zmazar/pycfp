@@ -4,18 +4,47 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}pycfp{% endblock %}</title>
+  <script>
+    // Apply the theme before first paint (no light flash): saved choice, else the OS setting.
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") {
+        t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
   <script src="/static/htmx.min.js"></script>
   <script src="/static/Sortable.min.js"></script>
   <style>
-    :root { --bg:#f6f7f9; --card:#fff; --ink:#1d232b; --muted:#6b7480; --line:#e3e6ea;
-            --accent:#1f5fbf; --win:#1e7d3c; --loss:#b3261e; --push:#8a6d00; --pin:#7a4cc2; }
+    :root { color-scheme:light;
+            --bg:#f6f7f9; --card:#fff; --ink:#1d232b; --muted:#6b7480; --line:#e3e6ea;
+            --accent:#1f5fbf; --accent-btn:#1f5fbf; --on-accent:#fff;
+            --win:#1e7d3c; --loss:#b3261e; --push:#8a6d00; --pin:#7a4cc2;
+            --header-bg:#1d232b; --header-ink:#fff; --header-link:#cfd6df; --header-line:transparent;
+            --btn-bg:#fff; --input-bg:#fff; --locked-bg:#f3f5f8;
+            --error-bg:#fdecea; --ok-bg:#e8f5ec; --factor-bg:#fff4e5; --factor-ink:#8a4b00;
+            --form-bg:#fbfaf6; --ghost-bg:#e9f0fb; }
+    [data-theme="dark"] { color-scheme:dark;
+            --bg:#0f1318; --card:#171c23; --ink:#e4e8ee; --muted:#98a2ae; --line:#2a313b;
+            --accent:#6ea8ff; --accent-btn:#2f6fd6; --on-accent:#fff;
+            --win:#4cc274; --loss:#ff7a70; --push:#d9b44a; --pin:#b896f2;
+            --header-bg:#0a0d11; --header-ink:#fff; --header-link:#aab4c0; --header-line:#2a313b;
+            --btn-bg:#1e242c; --input-bg:#0f1318; --locked-bg:#1b2129;
+            --error-bg:#3a1d1b; --ok-bg:#16301f; --factor-bg:#3a2a12; --factor-ink:#f0c27a;
+            --form-bg:#1a1f26; --ghost-bg:#1d2b40; }
     * { box-sizing: border-box; }
     body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
            background:var(--bg); color:var(--ink); }
-    header { background:var(--ink); color:#fff; padding:10px 24px; display:flex; gap:24px;
-             align-items:center; }
-    header a { color:#cfd6df; text-decoration:none; } header a:hover { color:#fff; }
-    header .brand { font-weight:700; color:#fff; }
+    header { background:var(--header-bg); color:var(--header-ink); padding:10px 24px; display:flex;
+             gap:24px; align-items:center; border-bottom:1px solid var(--header-line); }
+    header a { color:var(--header-link); text-decoration:none; }
+    header a:hover { color:var(--header-ink); }
+    header .brand { font-weight:700; color:var(--header-ink); }
+    header .theme-toggle { margin-left:auto; background:transparent; color:var(--header-link);
+                           border-color:var(--header-link); padding:3px 10px; font-size:12px; }
+    header .theme-toggle:hover { color:var(--header-ink); border-color:var(--header-ink); }
     main { max-width:1440px; margin:20px auto; padding:0 16px; }
     .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px;
             margin-bottom:16px; }
@@ -25,7 +54,7 @@
              vertical-align:middle; white-space:nowrap; }
     th { font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
     td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
-    tr.locked { background:#f3f5f8; } tr.locked .handle { visibility:hidden; }
+    tr.locked { background:var(--locked-bg); } tr.locked .handle { visibility:hidden; }
     .handle { cursor:grab; color:var(--muted); user-select:none; }
     .conf { font-weight:700; font-size:15px; }
     .pick { font-weight:600; } .other { color:var(--muted); font-size:12px; }
@@ -36,19 +65,23 @@
     .win { color:var(--win); font-weight:600; } .loss { color:var(--loss); font-weight:600; }
     .push { color:var(--push); font-weight:600; }
     button, .btn { font:inherit; padding:5px 10px; border-radius:6px; border:1px solid var(--line);
-                   background:#fff; cursor:pointer; color:var(--ink); text-decoration:none; }
+                   background:var(--btn-bg); cursor:pointer; color:var(--ink); text-decoration:none; }
     button:hover { border-color:var(--accent); }
-    button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    button.primary { background:var(--accent-btn); color:var(--on-accent);
+                     border-color:var(--accent-btn); }
+    button.primary:hover { border-color:var(--accent); }
     button.small { padding:2px 7px; font-size:12px; }
     .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     .toolbar .order { margin-left:auto; }
     .stats { display:flex; gap:28px; flex-wrap:wrap; margin-top:10px; }
     .stat b { display:block; font-size:20px; } .stat span { color:var(--muted); font-size:12px; }
     .banner { padding:8px 12px; border-radius:6px; margin-bottom:10px; }
-    .banner.error { background:#fdecea; color:var(--loss); }
-    .banner.ok { background:#e8f5ec; color:var(--win); }
+    .banner.error { background:var(--error-bg); color:var(--loss); }
+    .banner.ok { background:var(--ok-bg); color:var(--win); }
     input[type=text], input[type=number] { font:inherit; padding:4px 8px; border:1px solid var(--line);
-                                           border-radius:6px; }
+                                           border-radius:6px; background:var(--input-bg);
+                                           color:var(--ink); }
+    a { color:var(--accent); }
     input.note { width:100%; font-size:12px; margin-top:4px; }
     .table-wrap { overflow-x:auto; }
     td.game { white-space:normal; min-width:200px; }
@@ -57,11 +90,11 @@
     td.actions .btns { display:flex; flex-wrap:wrap; gap:4px; }
     footer { text-align:center; color:var(--muted); font-size:12px; margin:24px 0; }
     .factor { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px;
-              background:#fff4e5; color:#8a4b00; margin:2px 4px 0 0; }
-    tr.factor-form td { background:#fbfaf6; }
+              background:var(--factor-bg); color:var(--factor-ink); margin:2px 4px 0 0; }
+    tr.factor-form td { background:var(--form-bg); }
     .fgrid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
     .fgrid label { display:block; margin:3px 0; }
-    .sortable-ghost { opacity:.4; background:#e9f0fb; }
+    .sortable-ghost { opacity:.4; background:var(--ghost-bg); }
   </style>
 </head>
 <body>
@@ -70,7 +103,25 @@
     {% if ps %}<a href="/board/{{ ps.id }}">Picks</a><a href="/results/{{ ps.id }}">Results</a>{% endif %}
     <a href="/sets">Pick sets</a>
     <a href="/factors">Factors</a>
+    <button type="button" class="theme-toggle" id="theme-toggle"
+            aria-label="Toggle dark theme"></button>
   </header>
+  <script>
+    (function () {
+      var root = document.documentElement, btn = document.getElementById("theme-toggle");
+      function render() {
+        var dark = root.dataset.theme === "dark";
+        btn.textContent = dark ? "\u2600 Light" : "\u263E Dark";  // label = theme you switch to
+        btn.setAttribute("aria-pressed", dark ? "true" : "false");
+      }
+      btn.addEventListener("click", function () {
+        root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+        try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+        render();
+      });
+      render();
+    })();
+  </script>
   <main>{% block content %}{% endblock %}</main>
   <footer>SportsDataverse calls this month: {{ calls_used }} / {{ calls_limit }}</footer>
 </body>
