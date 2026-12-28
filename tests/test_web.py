@@ -60,3 +60,12 @@ def test_board_date_order_keeps_confidence(pick_set):  # noqa: F811
     assert "order=date" in r.headers["set-cookie"]
     # HTMX actions keep the remembered order
     assert 'data-order="date"' in client.post(f"/board/{sid}/generate").text
+
+
+def test_every_page_has_the_theme_toggle(pick_set):  # noqa: F811
+    sid, _ = pick_set
+    for path in (f"/board/{sid}", f"/results/{sid}", "/sets", "/factors"):
+        html = client.get(path).text
+        assert 'id="theme-toggle"' in html and '[data-theme="dark"]' in html, path
+        # The saved theme is applied in <head>, before the stylesheet, so pages never flash.
+        assert html.index('localStorage.getItem("theme")') < html.index("<style>"), path
