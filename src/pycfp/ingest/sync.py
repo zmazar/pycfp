@@ -85,7 +85,7 @@ def _sync_one(adapter, spec: DatasetSpec, season, current, ttl, force, refresh_s
     max_age = ttl if (is_current and spec.live) else None
     stale = age is None or (max_age is not None and age > max_age)
 
-    if logged and not refetch and not stale:
+    if logged and not refetch and not stale and not _cache_newer(path, logged):
         return SyncResult(spec.name, season, "skipped")
 
     try:
@@ -121,6 +121,18 @@ def _sync_one(adapter, spec: DatasetSpec, season, current, ttl, force, refresh_s
 
 
 # ---------- fetch_log ----------
+
+def _cache_newer(path, logged: FetchLog) -> bool:
+    """True when the raw cache was rewritten after this dataset was last ingested. Happens
+    when datasets share a response (cache_as): the first one refetches, and the others must
+    still ingest the new file instead of treating it as already seen."""
+    if not path.exists():
+        return False
+    ingested = logged.fetched_at
+    if ingested.tzinfo is None:  # SQLite hands back naive datetimes; they are stored in UTC
+        ingested = ingested.replace(tzinfo=timezone.utc)
+    return datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc) > ingested
+
 
 def _fetch_log(sport: str, dataset: str, season: int) -> FetchLog | None:
     with session_scope() as s:

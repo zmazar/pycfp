@@ -150,7 +150,10 @@ def fetch(
 
     function = getattr(fn, "__name__", str(fn))
     if _dry_run is not None:
-        _dry_run.calls.append(PlannedCall(sport, function, params))
+        planned = PlannedCall(sport, function, params)
+        # Datasets sharing one response (cache_as) would make it once: count it once.
+        if planned not in _dry_run.calls:
+            _dry_run.calls.append(planned)
         return None
 
     _check_budget(priority)

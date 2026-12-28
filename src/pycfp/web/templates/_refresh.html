@@ -1,7 +1,14 @@
-{% if planned %}
-  This uses {{ planned|length }} API call(s) ({{ calls_used }}/{{ calls_limit }} used).
-  <button class="small primary" hx-post="/board/{{ ps.id }}/refresh" hx-target="#board">Refresh</button>
-{% else %}
-  Data is fresh: refresh uses 0 calls.
-  <button class="small primary" hx-post="/board/{{ ps.id }}/refresh" hx-target="#board">Refresh</button>
-{% endif %}
+<span class="refresh-confirm">
+  Lines last fetched {{ last_fetched|when if last_fetched else 'never' }}.
+  {% if planned %}
+    <button class="small primary" hx-post="/board/{{ ps.id }}/refresh" hx-target="#board"
+            hx-indicator="#refresh">Refresh now ({{ planned|length }} API call{{ '' if planned|length == 1 else 's' }})</button>
+    <span class="muted">{{ calls_used }}/{{ calls_limit }} used this month</span>
+  {% else %}
+    <button class="small primary" hx-post="/board/{{ ps.id }}/refresh" hx-target="#board"
+            hx-indicator="#refresh">Reload from cache (0 calls)</button>
+    <span class="muted">Data is newer than {{ ttl_hours }}h; set PYCFP_CURRENT_SEASON_TTL_HOURS lower to fetch sooner.</span>
+  {% endif %}
+  <button class="small" onclick="this.closest('.refresh-confirm').remove()">Cancel</button>
+  <span class="htmx-indicator muted">Refreshing…</span>
+</span>

@@ -4,16 +4,17 @@ pycfp.services (shared with the CLI)."""
 from __future__ import annotations
 
 import warnings
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
 
 from pycfp.config import PROJECT_ROOT, get_settings
-from pycfp.db.models import Game
+from pycfp.db.models import FetchLog, Game
 from pycfp.db.session import session_scope
 from pycfp.ingest import budget
 from pycfp.model import factors as fx
@@ -188,8 +189,15 @@ def refresh_preview(request: Request, set_id: int):
     ps = picks.get_pick_set(set_id)
     with budget.dry_run() as planned:
         _sync_live(ps.sport, ps.season)
+    with session_scope() as s:
+        last = s.scalar(select(func.max(FetchLog.fetched_at)).where(
+            FetchLog.sport == ps.sport, FetchLog.season == ps.season,
+            FetchLog.dataset.in_(LIVE_DATASETS)))
+    if last is not None and last.tzinfo is None:  # stored as UTC; SQLite drops the tz
+        last = last.replace(tzinfo=timezone.utc)
     return templates.TemplateResponse(request, "_refresh.html", _common(
-        request, ps=ps, planned=planned))
+        request, ps=ps, planned=planned, last_fetched=last,
+        ttl_hours=get_settings().current_season_ttl_hours))
 
 
 @app.post("/board/{set_id}/refresh", response_class=HTMLResponse)

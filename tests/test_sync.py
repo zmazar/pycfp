@@ -149,3 +149,56 @@ def test_norm_games_infers_cfp_round_from_notes():
     got = dict(norm_games(raw, 2026).select("source_id", "playoff_round").iter_rows())
     assert [got[str(i)] for i in range(n)] == [
         "quarterfinal", "first_round", "semifinal", "championship", None, None, None]
+
+
+def _shared_response_adapter():
+    """Two datasets reading one response (cache_as), like ESPN odds + scores."""
+    a = FakeAdapter()
+    class Board:
+        __name__, calls = "load_board", 0
+
+        def __call__(self, **kw):
+            self.calls += 1
+            return pl.DataFrame({"x": [self.calls]})
+
+    board = Board()
+    seen = []
+
+    def record(df, season):
+        seen.append(df["x"][0])
+        return pl.DataFrame(schema={"source_id": pl.String})
+
+    specs = a.datasets()
+    a.datasets = lambda: [
+        *specs,
+        DatasetSpec("odds", "lines", board, lambda df, s: pl.DataFrame(
+            schema={"game_source_id": pl.String, "provider": pl.String, "spread": pl.Float64,
+                    "over_under": pl.Float64, "home_ml": pl.Float64, "away_ml": pl.Float64}),
+            live=True, current_only=True, params=lambda s: {"dates": s}),
+        DatasetSpec("scores", "scores", board, record, live=True, current_only=True,
+                    cache_as="odds", params=lambda s: {"dates": s}),
+    ]
+    return a, board, seen
+
+
+def test_shared_response_is_reingested_after_refetch():
+    import os
+    import time
+
+    a, board, seen = _shared_response_adapter()
+    sync(a, [2026])
+    assert board.calls == 1 and seen == [1]
+
+    # Age the shared response past the TTL: odds refetches it, and scores must ingest that
+    # new response instead of skipping because the just-rewritten cache looks fresh.
+    old = time.time() - 2 * 86400
+    os.utime(budget.cache_path("cfb", "odds", "2026"), (old, old))
+    sync(a, [2026])
+    assert board.calls == 2 and seen == [1, 2]
+
+
+def test_dry_run_counts_a_shared_response_once():
+    a, _, _ = _shared_response_adapter()
+    with budget.dry_run() as planned:
+        sync(a, [2026])
+    assert [p.function for p in planned].count("load_board") == 1
